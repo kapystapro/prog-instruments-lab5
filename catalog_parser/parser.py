@@ -1,9 +1,13 @@
 """Extract and validate product cards."""
 
+import logging
 from decimal import Decimal
 from html import unescape
 
 from .patterns import CARD, FIELD_SPECS, SPACE, TAG
+
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidCard(ValueError):
@@ -47,6 +51,7 @@ def build_row(values: dict[str, str]) -> dict[str, str]:
 
 def parse_catalog(source: str) -> tuple[list[dict[str, str]], list[str]]:
     """Return valid rows and diagnostics for rejected product cards."""
+    logger.info("parse.started")
     rows: list[dict[str, str]] = []
     errors: list[str] = []
     seen: set[str] = set()
@@ -54,14 +59,19 @@ def parse_catalog(source: str) -> tuple[list[dict[str, str]], list[str]]:
         try:
             values = extract_fields(card.group("body"))
         except InvalidCard as error:
+            logger.warning("card.invalid number=%d reason=%r", number, str(error))
             errors.append(f"Карточка {number}: {error}")
             continue
         sku = values["sku"]
         if sku in seen:
+            logger.warning("card.duplicate number=%d sku=%s", number, sku)
             errors.append(f"Карточка {number}: повтор артикула {sku}")
             continue
         rows.append(build_row(values))
         seen.add(sku)
+        logger.debug("card.accepted number=%d sku=%s", number, sku)
     if not rows and not errors:
+        logger.warning("parse.empty")
         errors.append("Карточки товаров не найдены")
+    logger.info("parse.finished accepted=%d diagnostics=%d", len(rows), len(errors))
     return rows, errors
